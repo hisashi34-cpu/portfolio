@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI秘書デモ | tunagaru.dev</title>
+<style>
+  :root {
+    --line-bg: #8CABD8;
+    --sent-green: #86DE6B;
+    --frame-dark: #1c1c1e;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  /* ===== スマホフレーム ===== */
+  .phone {
+    width: 375px;
+    max-width: 100%;
+    height: 720px;
+    max-height: calc(100vh - 32px);
+    background: var(--frame-dark);
+    border-radius: 44px;
+    padding: 12px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.35), 0 4px 12px rgba(0,0,0,.2);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .phone::after { /* ノッチ */
+    content: "";
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 26px;
+    background: var(--frame-dark);
+    border-radius: 0 0 16px 16px;
+    z-index: 30;
+  }
+  .screen {
+    flex: 1;
+    background: var(--line-bg);
+    border-radius: 34px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* ===== ヘッダー ===== */
+  .chat-header {
+    background: rgba(0, 20, 52, .28);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    padding: 34px 14px 10px; /* ノッチ分の余白 */
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .chat-header .back {
+    font-size: 20px;
+    line-height: 1;
+    opacity: .9;
+  }
+  .chat-header .title {
+    font-size: 16px;
+    font-weight: 600;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .chat-header .icons {
+    font-size: 15px;
+    opacity: .9;
+    letter-spacing: 8px;
+  }
+
+  /* ===== トーク画面 ===== */
+  .chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 12px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    scrollbar-width: none;
+  }
+  .chat::-webkit-scrollbar { display: none; }
+
+  .row {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .row.received { justify-content: flex-start; }
+  .row.sent     { justify-content: flex-end; }
+
+  .avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    flex-shrink: 0;
+    align-self: flex-start;
+    box-shadow: 0 1px 2px rgba(0,0,0,.12);
+  }
+
+  .bubble-wrap {
+    display: flex;
+    flex-direction: column;
+    max-width: 76%;
+  }
+  .sender-name {
+    font-size: 11px;
+    color: rgba(255,255,255,.92);
+    margin: 0 0 3px 4px;
+    text-shadow: 0 1px 1px rgba(0,0,0,.12);
+  }
+
+  .bubble {
+    padding: 9px 12px;
+    font-size: 14px;
+    line-height: 1.55;
+    border-radius: 16px;
+    white-space: pre-line;
+    word-break: break-word;
+    box-shadow: 0 1px 2px rgba(0,0,0,.1);
+  }
+  .received .bubble {
+    background: #fff;
+    color: #222;
+    border-top-left-radius: 4px;
+  }
+  .sent .bubble {
+    background: var(--sent-green);
+    color: #1c2b17;
+    border-bottom-right-radius: 4px;
+  }
+
+  .meta {
+    font-size: 10px;
+    color: rgba(255,255,255,.85);
+    text-shadow: 0 1px 1px rgba(0,0,0,.12);
+    flex-shrink: 0;
+    line-height: 1.3;
+    text-align: right;
+  }
+  .sent .meta { order: -1; }
+
+  /* 新着メッセージの登場アニメーション */
+  .row.animate-in {
+    animation: pop-in .28s cubic-bezier(.2, .9, .3, 1.1) both;
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(10px) scale(.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* タイピングインジケーター */
+  .typing .bubble {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    padding: 13px 14px;
+  }
+  .typing .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #b9bec6;
+    animation: blink 1s infinite ease-in-out;
+  }
+  .typing .dot:nth-child(2) { animation-delay: .15s; }
+  .typing .dot:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink {
+    0%, 60%, 100% { opacity: .35; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
+  }
+
+  /* ===== 入力バー(飾り) ===== */
+  .input-bar {
+    flex-shrink: 0;
+    background: #fff;
+    padding: 8px 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .input-bar .icon { font-size: 18px; opacity: .55; }
+  .input-bar .field {
+    flex: 1;
+    background: #f1f2f4;
+    border-radius: 16px;
+    padding: 7px 12px;
+    font-size: 13px;
+    color: #9aa0a6;
+  }
+
+  /* ===== reduced motion: 全文即時表示 ===== */
+  @media (prefers-reduced-motion: reduce) {
+    .row.animate-in { animation: none; }
+    .typing { display: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="phone">
+    <div class="screen">
+      <div class="chat-header">
+        <span class="back">‹</span>
+        <span class="title">AI秘書 🤖</span>
+        <span class="icons">☎ ≡</span>
+      </div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="input-bar">
+        <span class="icon">＋</span>
+        <span class="icon">📷</span>
+        <span class="field">メッセージを入力</span>
+        <span class="icon">🎤</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  var SCRIPT = [
+    {
+      type: "received",
+      text: "友だち追加ありがとうございます！これは業務用「AI秘書」のデモです🤖 架空の現場監督・佐藤さんの秘書を体験できます。",
+      time: "7:00"
+    },
+    {
+      type: "sent",
+      text: "朝の通知を見る",
+      time: "7:01"
+    },
+    {
+      type: "received",
+      text: "おはようございます☀ 佐藤さんの今日の予定です（9/15 火）\n▫ 8:00 朝礼・KY活動\n▫ 10:00 生コン打設 立会い\n▫ 15:00 安全パトロール\n※実際は毎朝7時に自動で届きます",
+      time: "7:01"
+    },
+    {
+      type: "sent",
+      text: "15時 打合せ",
+      time: "7:02"
+    },
+    {
+      type: "received",
+      text: "✅ 本日 15:00「打合せ」を登録しました。Googleカレンダーにもそのまま反映されます。",
+      time: "7:02"
+    }
+  ];
+
+  var TYPING_MS = 800;          // 「…」表示時間
+  var GAP_MIN = 1200;           // メッセージ間隔(最小)
+  var GAP_MAX = 1800;           // メッセージ間隔(最大)
+  var LOOP_PAUSE_MS = 3000;     // 最後まで行ってからループまで
+
+  var chat = document.getElementById("chat");
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function scrollToBottom(smooth) {
+    chat.scrollTo({ top: chat.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  }
+
+  function buildRow(msg, animate) {
+    var row = document.createElement("div");
+    row.className = "row " + msg.type + (animate ? " animate-in" : "");
+
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = msg.text;
+
+    var meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = (msg.type === "sent" ? "既読\n" : "") + msg.time;
+
+    if (msg.type === "received") {
+      var avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.textContent = "🤖";
+
+      var wrap = document.createElement("div");
+      wrap.className = "bubble-wrap";
+      var name = document.createElement("div");
+      name.className = "sender-name";
+      name.textContent = "AI秘書";
+      wrap.appendChild(name);
+      wrap.appendChild(bubble);
+
+      row.appendChild(avatar);
+      row.appendChild(wrap);
+      row.appendChild(meta);
+    } else {
+      row.appendChild(meta);
+      row.appendChild(bubble);
+    }
+    return row;
+  }
+
+  function buildTypingRow() {
+    var row = document.createElement("div");
+    row.className = "row received typing animate-in";
+
+    var avatar = document.createElement("div");
+    avatar.className = "avatar";
+    avatar.textContent = "🤖";
+
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    for (var i = 0; i < 3; i++) {
+      var dot = document.createElement("span");
+      dot.className = "dot";
+      bubble.appendChild(dot);
+    }
+
+    row.appendChild(avatar);
+    row.appendChild(bubble);
+    return row;
+  }
+
+  function randomGap() {
+    return GAP_MIN + Math.random() * (GAP_MAX - GAP_MIN);
+  }
+
+  // ---- reduced motion: 全文即時表示して終了 ----
+  if (reduceMotion) {
+    SCRIPT.forEach(function (msg) {
+      chat.appendChild(buildRow(msg, false));
+    });
+    scrollToBottom(false);
+    return;
+  }
+
+  // ---- 通常再生 ----
+  var timers = [];
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+
+  function playFrom(index) {
+    if (index >= SCRIPT.length) {
+      later(function () {
+        timers = [];
+        chat.innerHTML = "";
+        playFrom(0);
+      }, LOOP_PAUSE_MS);
+      return;
+    }
+
+    var msg = SCRIPT[index];
+
+    function showMessage() {
+      chat.appendChild(buildRow(msg, true));
+      scrollToBottom(true);
+      later(function () { playFrom(index + 1); }, randomGap());
+    }
+
+    if (msg.type === "received") {
+      var typing = buildTypingRow();
+      chat.appendChild(typing);
+      scrollToBottom(true);
+      later(function () {
+        typing.remove();
+        showMessage();
+      }, TYPING_MS);
+    } else {
+      showMessage();
+    }
+  }
+
+  later(function () { playFrom(0); }, 600);
+})();
+</script>
+</body>
+</html>
