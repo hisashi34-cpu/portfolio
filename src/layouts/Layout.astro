@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import ChatWidget from "../components/ChatWidget.astro";
 
 interface Props {
   title?: string;
@@ -8,7 +9,7 @@ interface Props {
 
 const {
   title = "たかし | 業務を AI で仕組み化",
-  description = "土木施工管理 16 年の現場経験 × AI。中小企業の業務を AI と仕組みで再構築します。LINE 連携・AI-OCR・業務自動化のご相談を承ります。",
+  description = "土木施工管理 18 年の現場経験 × AI。中小企業の業務を AI と仕組みで再構築します。LINE 連携・AI-OCR・業務自動化のご相談を承ります。",
 } = Astro.props;
 
 const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY as string | undefined;
@@ -35,5 +36,6 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY as string | u
   </head>
   <body>
     <slot />
+    <ChatWidget />
   </body>
 </html>
